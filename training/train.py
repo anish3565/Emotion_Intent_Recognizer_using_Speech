@@ -1,9 +1,14 @@
-"""Fine-tune wav2vec2-base on CREMA-D for Neutral, Happy, Angry and Sad.
+"""Fine-tune wav2vec2-base for Neutral, Happy, Angry and Sad.
+
+Trains on CREMA-D, plus TESS if given. With --dev, the epoch is chosen on
+RAVDESS instead of the CREMA-D validation actors.
 
 Run from the repository root:
-    python -m training.train --data <CREMA-D>/AudioWAV --out <model folder>
+    python -m training.train --data <CREMA-D>/AudioWAV --out <model folder> \
+        --tess <TESS folder> --dev <RAVDESS folder>
 """
 import argparse
+import glob
 import json
 import os
 import random
@@ -11,6 +16,7 @@ import time
 
 import numpy as np
 import soundfile as sf
+import soxr
 import torch
 from transformers import (
     AutoFeatureExtractor,
@@ -18,31 +24,34 @@ from transformers import (
     get_linear_schedule_with_warmup,
 )
 
-from training.dataset import LABEL_IDS, label_for_file, split_by_actor
+from training.augment import augment
+from training.dataset import (
+    LABEL_IDS,
+    label_for_file,
+    label_for_ravdess,
+    label_for_tess,
+    split_by_actor,
+)
 
 BASE_MODEL = "facebook/wav2vec2-base"
 BASE_REVISION = "0b5b8e868dd84f03fd87d01f9c4ff0f080fecfe8"
 SAMPLE_RATE = 16000
-MAX_SAMPLES = 4 * SAMPLE_RATE
+MAX_SAMPLES = 6 * SAMPLE_RATE
 
 
-def load(folder, names):
+def load(items):
+    """Read (path, label) pairs as 16 kHz mono audio."""
     clips = []
-    for name in names:
-        audio, rate = sf.read(f"{folder}/{name}", dtype="float32")
-        assert rate == SAMPLE_RATE and audio.ndim == 1, name
-        clips.append((audio, LABEL_IDS[label_for_file(name)]))
+    for path, label in items:
+        audio, rate = sf.read(path, dtype="float32", always_2d=True)
+        audio = audio.mean(axis=1)
+        if rate != SAMPLE_RATE:
+            audio = soxr.resample(audio, rate, SAMPLE_RATE).astype("float32")
+        clips.append((audio, LABEL_IDS[label]))
     return clips
 
 
-def add_noise(audio):
-    """Mix in faint noise so the model does not rely on a silent studio."""
-    snr_db = random.uniform(15, 40)
-    level = np.sqrt(np.mean(audio**2)) / (10 ** (snr_db / 20))
-    return audio + np.random.normal(0, level, len(audio)).astype("float32")
-
-
-def batches(clips, size, extractor, training):
+def batches(clips, size, extractor, training, rng=None):
     order = list(range(len(clips)))
     if training:
         random.shuffle(order)
@@ -50,9 +59,9 @@ def batches(clips, size, extractor, training):
         audios, labels = [], []
         for i in order[start : start + size]:
             audio, label = clips[i]
+            if training:
+                audio = augment(audio, rng)
             audio = audio[:MAX_SAMPLES]
-            if training and random.random() < 0.5:
-                audio = add_noise(audio)
             audios.append(audio)
             labels.append(label)
         inputs = extractor(
@@ -83,6 +92,8 @@ def evaluate(model, clips, extractor, device):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", required=True)
+    parser.add_argument("--tess")
+    parser.add_argument("--dev", help="RAVDESS folder used to choose the epoch")
     parser.add_argument("--out", required=True)
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch", type=int, default=8)
@@ -100,8 +111,22 @@ def main():
     splits = split_by_actor(names)
     if args.max_clips:
         splits = {k: v[: args.max_clips] for k, v in splits.items()}
-    print({k: len(v) for k, v in splits.items()}, flush=True)
-    train, val = load(args.data, splits["train"]), load(args.data, splits["val"])
+    def crema(part):
+        return [(f"{args.data}/{n}", label_for_file(n)) for n in splits[part]]
+
+    train_items = crema("train")
+    if args.tess:
+        tess = sorted(glob.glob(f"{args.tess}/*.wav"))
+        tess = [(p, label_for_tess(os.path.basename(p))) for p in tess]
+        train_items += [item for item in tess if item[1]][: args.max_clips or None]
+    train, val = load(train_items), load(crema("val"))
+    dev = None
+    if args.dev:
+        paths = sorted(glob.glob(f"{args.dev}/**/*.wav", recursive=True))
+        items = [(p, label_for_ravdess(os.path.basename(p))) for p in paths]
+        dev = load([item for item in items if item[1]][: args.max_clips or None])
+    print({"train": len(train), "val": len(val), "dev": len(dev or [])}, flush=True)
+    rng = np.random.default_rng(0)
 
     extractor = AutoFeatureExtractor.from_pretrained(BASE_MODEL, revision=BASE_REVISION)
     id2label = {i: label for label, i in LABEL_IDS.items()}
@@ -129,7 +154,7 @@ def main():
         model.train()
         started, total, count = time.time(), 0.0, 0
         for step, (inputs, labels) in enumerate(
-            batches(train, args.batch, extractor, training=True), 1
+            batches(train, args.batch, extractor, True, rng), 1
         ):
             # Full precision on purpose: 16-bit maths gave NaN losses here.
             loss = model(**inputs.to(device), labels=labels.to(device)).loss
@@ -150,17 +175,26 @@ def main():
             "val_mean_recall": round(mean_recall, 4),
             "seconds": round(time.time() - started),
         }
+        score = mean_recall
+        if dev:
+            accuracy, score = evaluate(model, dev, extractor, device)
+            row["dev_accuracy"] = round(accuracy, 4)
+            row["dev_mean_recall"] = round(score, 4)
         if device == "cuda":
             row["gpu_peak_gb"] = round(torch.cuda.max_memory_allocated() / 1e9, 2)
         history.append(row)
         print(row, flush=True)
-        # The epoch is chosen on the validation actors only.
-        if mean_recall > best:
-            best = mean_recall
+        # The final test sets play no part in choosing the epoch.
+        if score > best:
+            best = score
             model.save_pretrained(args.out)
             extractor.save_pretrained(args.out)
     with open(f"{args.out}/history.json", "w") as f:
-        json.dump({"splits": splits, "history": history}, f, indent=1)
+        json.dump(
+            {"splits": splits, "tess": bool(args.tess), "history": history},
+            f,
+            indent=1,
+        )
 
 
 if __name__ == "__main__":
