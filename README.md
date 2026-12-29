@@ -1,61 +1,82 @@
+---
+title: Emotion Intent Recognizer Using Speech
+emoji: 📈
+colorFrom: indigo
+colorTo: gray
+sdk: gradio
+sdk_version: 5.39.0
+python_version: "3.10"
+app_file: app.py
+pinned: false
+---
+
 # 🎙️ Real-Time Emotion + Intent Recognizer using Speech
 
-This project provides a real-time pipeline to **transcribe**, **translate**, and **analyze speech** for both **emotions** and **intents** across multiple languages. It supports recording or uploading audio and generates an audible response along with prediction logs.
+This project **transcribes**, **translates**, and **analyzes speech** for **emotion** and **intent**. Record or upload a clip and it returns the transcription, the detected language, an English translation, an emotion label, an intent label and a spoken summary.
 
 ## 🚀 Features
 
-- 🔍 **Speech Recognition**: Uses OpenAI Whisper for accurate transcription of multilingual audio.
-- 🌐 **Language Detection & Translation**: Detects spoken language and translates transcriptions into English.
-- 😀 **Emotion Detection**: Classifies emotions such as `Happy`, `Sad`, `Angry`, `Fear`, `Neutral`, etc.
-- 🧠 **Intent Recognition**: Identifies the underlying intent using a zero-shot BART model (e.g., `question`, `greeting`, `translate`, etc.).
-- 🔊 **Text-to-Speech (TTS)**: Responds with a synthesized voice summary using `pyttsx3`.
-- 📝 **Prediction Logging**: Saves all inference results with timestamp and metadata for traceability.
+- 🔍 **Speech recognition and language detection**: OpenAI Whisper (`base`).
+- 🌐 **Translation to English**: Google Translate, through `deep-translator`.
+- 😀 **Emotion recognition**: [`superb/wav2vec2-base-superb-er`](https://huggingface.co/superb/wav2vec2-base-superb-er), a wav2vec2 model that reads the audio itself. Labels: `Neutral`, `Happy`, `Angry`, `Sad`.
+- 🧠 **Intent recognition**: zero-shot classification with `facebook/bart-large-mnli` on the English text. Labels: `question`, `command`, `greeting`, `complaint`, `feedback`, `help`.
+- 🔊 **Spoken response**: Coqui TTS (`tts_models/en/ljspeech/tacotron2-DDC`).
+- 📝 **Prediction logging**: appends each result to a CSV file.
 
 ---
 
-## 🖼️ App Interface
+## 📊 Emotion model results
 
-The interface supports:
+**Treat the emotion label as a rough guess. It is often wrong.**
 
-- 🎧 Upload or record audio
-- 📄 View original and translated transcriptions
-- 😊 See emotion and intent predictions
-- 🔁 Listen to AI-generated response
+Measured on the 1,440 speech clips of [RAVDESS](https://zenodo.org/records/1188976) (24 actors reading two English sentences). The model was not trained on this dataset.
+
+On the 672 clips whose true emotion is one of the four labels, it was right on **296 (44.0%)**:
+
+| True emotion | Clips | Predicted Neutral | Predicted Happy | Predicted Angry | Predicted Sad | Correct |
+|---|---|---|---|---|---|---|
+| Neutral | 96 | **59** | 10 | 27 | 0 | 61.5% |
+| Happy | 192 | 31 | **44** | 117 | 0 | 22.9% |
+| Angry | 192 | 4 | 5 | **183** | 0 | 95.3% |
+| Sad | 192 | 55 | 69 | 58 | **10** | 5.2% |
+
+- It leans heavily towards `Angry`, and it rarely recognizes `Sad`.
+- It has no label for calm, fearful, disgusted or surprised speech. Those clips still get one of the four labels, most often `Angry` for fearful, disgusted and surprised.
+- The model was fine-tuned on IEMOCAP, which is English conversational speech recorded by actors. Results on other voices, microphones and languages have not been measured here.
+
+The larger [`superb/hubert-large-superb-er`](https://huggingface.co/superb/hubert-large-superb-er) was tried on the same clips and was not used: it was right on 292 of 672, recognized none of the 96 neutral clips, and ran about twice as slowly.
+
+The other parts of the pipeline have not been measured.
 
 ---
 
 ## 🛠️ File Structure
 
 ```
-
-├── .gitignore               # .gitignore file
-├── .python-version          # Python version lock to 3.10.11
-├── app.py                   # Gradio UI + main orchestrator
-├── emotion_model.py        # Emotion classification model
-├── intent_model.py         # BART-based intent classifier
-├── logger.py               # JSON/CSV logging for predictions
-├── translator.py           # Language detection and translation
-├── tts_response.py         # TTS audio generation
-├── whisper_transcriber.py  # Whisper-based audio transcription
+├── app.py                   # Gradio UI and pipeline
+├── emotion_model.py         # wav2vec2 emotion classification
+├── intent_model.py          # BART zero-shot intent classification
+├── logger.py                # CSV logging
+├── translator.py            # Translation to English
+├── tts_response.py          # Coqui TTS response audio
+├── whisper_transcriber.py   # Whisper transcription and language detection
+├── tests/                   # Emotion model tests
+├── pytest.ini
 ├── requirements.txt
+├── .python-version
 └── README.md
-
-````
+```
 
 ---
 
 ## 📦 Requirements
 
-Install the dependencies:
+- Python 3.10
+- [FFmpeg](https://ffmpeg.org/download.html), including `ffprobe`, on your `PATH`
 
 ```bash
 pip install -r requirements.txt
-````
-
-Ensure your system supports:
-
-* `torch` with compatible CUDA/CPU
-* `transformers`, `whisper`, `pyttsx3`, `gradio`, etc.
+```
 
 ---
 
@@ -65,20 +86,33 @@ Ensure your system supports:
 python app.py
 ```
 
-Gradio UI will open in your browser. Use the `--share` flag to make it public.
+Then open http://127.0.0.1:7860. The app does not create a public link.
+
+The first run downloads the Whisper, emotion, intent and speech models, which takes a few gigabytes and several minutes.
+
+## 🧪 Tests
+
+```bash
+pip install pytest
+pytest
+```
 
 ---
 
-## 📂 Logs
+## 📂 Logs and privacy
 
-All predictions are logged via `logger.py` to a file (`predictions_log.json` or `.csv`) with:
+`logger.py` appends each result to `logs/predictions.csv` with:
 
 * Timestamp
 * Language
-* Original Text
-* Translated Text
-* Predicted Emotion
-* Predicted Intent
+* Original text
+* Translated text
+* Predicted emotion
+* Predicted intent
+
+The file holds what was said, so `logs/` is ignored by Git. On a hosted copy, the log is written on the server.
+
+For speech that is not in English, the transcribed text is sent to Google Translate. If the service fails or rate-limits the request, the app shows `Translation unavailable` and guesses the intent from the original text, which is less reliable.
 
 ---
 
@@ -88,5 +122,3 @@ All predictions are logged via `logger.py` to a file (`predictions_log.json` or 
 🔹 AI/ML Developer | LLM Engineering | Semantic Search | Vector DBs | RAG Workflows
 🔗 [GitHub](https://github.com/anish3565)
 📧 [tripathianish12@gmail.com](mailto:tripathianish12@gmail.com)
-
----
