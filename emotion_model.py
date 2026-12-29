@@ -2,10 +2,10 @@ import torch
 import whisper
 from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
 
-# wav2vec2 fine-tuned on IEMOCAP for four emotions. The revision is pinned so
-# that a rebuild always loads the same weights.
-MODEL_ID = "superb/wav2vec2-base-superb-er"
-MODEL_REVISION = "441a7599c3b22107314dcbd9166621c5c83f2cc5"
+# wav2vec2-base fine-tuned on CREMA-D and TESS (see training/). Non-commercial
+# use only. The revision is pinned so a rebuild always loads the same weights.
+MODEL_ID = "anish0/wav2vec2-base-emotion-4class"
+MODEL_REVISION = "ad905637da65a97f5edbce728eb722834f6f8664"
 LABELS = {"neu": "Neutral", "hap": "Happy", "ang": "Angry", "sad": "Sad"}
 SAMPLE_RATE = 16000
 # If the two highest scores are closer than this, no emotion is named.

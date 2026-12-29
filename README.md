@@ -18,7 +18,7 @@ This project **transcribes**, **translates**, and **analyzes speech** for **emot
 
 - 🔍 **Speech recognition and language detection**: OpenAI Whisper (`base`).
 - 🌐 **Translation to English**: Whisper's own translate task, so no text is sent to a translation service.
-- 😀 **Emotion recognition**: [`superb/wav2vec2-base-superb-er`](https://huggingface.co/superb/wav2vec2-base-superb-er), a wav2vec2 model that reads the audio itself. It shows a score for each of `Neutral`, `Happy`, `Angry` and `Sad`, and answers `Unsure` when the top two scores are less than 0.2 apart.
+- 😀 **Emotion recognition**: [`anish0/wav2vec2-base-emotion-4class`](https://huggingface.co/anish0/wav2vec2-base-emotion-4class), a wav2vec2 model fine-tuned for this project that reads the audio itself. It shows a score for each of `Neutral`, `Happy`, `Angry` and `Sad`, and answers `Unsure` when the top two scores are less than 0.2 apart. For non-commercial use only.
 - 🧠 **Intent recognition**: zero-shot classification with `facebook/bart-large-mnli` on the English text. Labels: `question`, `command`, `greeting`, `complaint`, `feedback`, `help`.
 - 🔊 **Spoken response**: Coqui TTS (`tts_models/en/ljspeech/tacotron2-DDC`).
 - 📝 **Prediction logging**: appends each result to a CSV file.
@@ -29,25 +29,38 @@ This project **transcribes**, **translates**, and **analyzes speech** for **emot
 
 **Treat the emotion label as a rough guess. It is often wrong, even when its score is high.**
 
-Measured on the 1,440 speech clips of [RAVDESS](https://zenodo.org/records/1188976) (24 actors reading two English sentences). The model was not trained on this dataset.
-
-On the 672 clips whose true emotion is one of the four labels, its top-scoring emotion was right on **296 (44.0%)**:
+The model was fine-tuned from `facebook/wav2vec2-base` on [CREMA-D](https://github.com/CheyneyComputerScience/CREMA-D) and [TESS](https://doi.org/10.5683/SP2/E8H2MF). The fairest test is [EMO-DB](https://audeering.github.io/datasets/datasets/emodb.html), which played no part in training or tuning. On its 339 listener-verified clips (German, acted) the top-scoring emotion was right on **249 (73.5%)**; the previously used `superb/wav2vec2-base-superb-er` got 186 (54.9%).
 
 | True emotion | Clips | Predicted Neutral | Predicted Happy | Predicted Angry | Predicted Sad | Correct |
 |---|---|---|---|---|---|---|
-| Neutral | 96 | **59** | 10 | 27 | 0 | 61.5% |
-| Happy | 192 | 31 | **44** | 117 | 0 | 22.9% |
-| Angry | 192 | 4 | 5 | **183** | 0 | 95.3% |
-| Sad | 192 | 55 | 69 | 58 | **10** | 5.2% |
+| Neutral | 79 | **37** | 18 | 10 | 14 | 46.8% |
+| Happy | 71 | 0 | **69** | 2 | 0 | 97.2% |
+| Angry | 127 | 0 | 46 | **81** | 0 | 63.8% |
+| Sad | 62 | 0 | 0 | 0 | **62** | 100% |
 
-- With the `Unsure` rule, it answers `Unsure` on 105 of the 672 clips and is right on 260 of the other 567 (45.9%), so the rule helps very little.
-- It leans heavily towards `Angry`, and it rarely recognizes `Sad`.
-- It has no label for calm, fearful, disgusted or surprised speech. Those clips still get one of the four labels, most often `Angry` for fearful, disgusted and surprised.
-- The model was fine-tuned on IEMOCAP, which is English conversational speech recorded by actors. Results on other voices, microphones and languages have not been measured here.
+Other measurements, which are less telling:
 
-The larger [`superb/hubert-large-superb-er`](https://huggingface.co/superb/hubert-large-superb-er) was tried on the same clips and was not used: it was right on 292 of 672, recognized none of the 96 neutral clips, and ran about twice as slowly.
+| Test set | Clips | This model | Previous model |
+|---|---|---|---|
+| CREMA-D, 14 actors held out (same sentences as training) | 748 | 84.2% | 43.2% |
+| RAVDESS (used to choose the training epoch) | 672 | 66.7% | 44.0% |
+
+- It recognizes neutral speech less well than the previous model did on EMO-DB, and often calls angry speech happy.
+- All training and test audio is acted. It has not been measured on spontaneous speech or on everyday microphone recordings.
+- It has no label for calm, fearful, disgusted or surprised speech. Those clips still get one of the four labels.
 
 The other parts of the pipeline have not been measured.
+
+### Reproducing
+
+The training and evaluation code is in `training/`. The datasets are not included, and their licences apply: CREMA-D (Open Database License), TESS (CC BY-NC 4.0), RAVDESS (CC BY-NC-SA 4.0) and EMO-DB (CC0).
+
+```bash
+python -m training.train --data <CREMA-D>/AudioWAV --tess <TESS> --dev <RAVDESS> --out <model folder>
+python -m training.evaluate --emodb <EMO-DB> --model <model folder>
+```
+
+Training also needs `soundfile` and `soxr`, and was run on a 4 GB GPU with a CUDA build of PyTorch.
 
 ---
 
@@ -61,6 +74,7 @@ The other parts of the pipeline have not been measured.
 ├── tts_response.py          # Coqui TTS response audio
 ├── whisper_transcriber.py   # Whisper transcription, language detection and translation
 ├── examples/                # Computer-generated clips to try
+├── training/                # Emotion model training and evaluation
 ├── tests/                   # Automated tests
 ├── pytest.ini
 ├── requirements.txt

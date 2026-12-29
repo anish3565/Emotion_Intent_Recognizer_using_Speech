@@ -58,3 +58,8 @@ def test_clear_winner_is_named():
 def test_close_scores_are_reported_as_unsure():
     scores = {"Neutral": 0.05, "Happy": 0.40, "Angry": 0.45, "Sad": 0.10}
     assert emotion_model.label_for(scores) == "Unsure"
+
+
+def test_loads_the_model_trained_for_this_app():
+    assert emotion_model.MODEL_ID == "anish0/wav2vec2-base-emotion-4class"
+    assert len(emotion_model.MODEL_REVISION) == 40
