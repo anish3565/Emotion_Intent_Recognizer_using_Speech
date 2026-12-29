@@ -4,3 +4,6 @@ responses/
 .gradio
 output.wav
 audio/
+logs/
+.pytest_cache/
+.ruff_cache/

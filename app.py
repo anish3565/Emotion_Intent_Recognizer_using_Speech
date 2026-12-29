@@ -22,13 +22,14 @@ def analyze(audio):
             return "Transcription failed", lang, "", "", "", None
 
         # 2. Translate to English
-        translated_text = translate_to_english(text, lang) or "Translation failed"
+        english_text = translate_to_english(text, lang)
+        translated_text = english_text or "Translation unavailable"
 
         # 3. Predict emotion from raw audio
         emotion = predict_emotion(audio_path) or "Unknown"
 
         # 4. Predict intent from translated text
-        intent = predict_intent(translated_text) or "Unknown"
+        intent = predict_intent(english_text or text) or "Unknown"
 
         # 5. Log all values
         log_prediction(lang, text, translated_text, emotion, intent)
@@ -55,8 +56,9 @@ iface = gr.Interface(
         gr.Audio(label="Response Audio")
     ],
     title="🎙️ Real-Time Multilingual Speech Emotion + Intent Recognizer",
-    description="Upload or record speech to detect emotion and intent. Supports multilingual input. Powered by Whisper, TTS, Emotion & Intent models."
+    description="Upload or record speech to detect emotion and intent. Supports multilingual input. Powered by Whisper, wav2vec2, BART and Coqui TTS. "
+    "Emotion is limited to Neutral, Happy, Angry or Sad, and is often wrong."
 )
 
 if __name__ == "__main__":
-    iface.launch(share=True)
+    iface.launch(share=False)
