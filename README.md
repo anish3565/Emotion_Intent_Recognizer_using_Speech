@@ -10,6 +10,8 @@ app_file: app.py
 pinned: false
 ---
 
+<img src="assets/logo.svg" alt="" width="72">
+
 # 🎙️ Real-Time Emotion + Intent Recognizer using Speech
 
 This project **transcribes**, **translates**, and **analyzes speech** for **emotion** and **intent**. Record or upload a clip and it returns the transcription, the detected language, an English translation, an emotion label, an intent label and a spoken summary.
