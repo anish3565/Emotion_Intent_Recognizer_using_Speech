@@ -32,3 +32,7 @@ def test_the_running_app_serves_the_project_logo():
 
 def test_title_is_short_enough_for_a_home_screen_and_claims_no_more_than_measured():
     assert app.iface.title == "🎙️ Speech Emotion + Intent"
+
+
+def test_description_does_not_claim_multilingual_support():
+    assert "multilingual" not in app.iface.description.lower()

@@ -74,7 +74,7 @@ iface = gr.Interface(
     title="🎙️ Speech Emotion + Intent",
     description=(
         "Upload or record speech to detect emotion and intent. "
-        "Supports multilingual input. Powered by Whisper, wav2vec2, BART and Coqui TTS. "
+        "Powered by Whisper, wav2vec2, BART and Coqui TTS. "
         "Emotion is limited to Neutral, Happy, Angry or Sad, "
         "and is often wrong, even when a score is high. "
         "The example clips are computer-generated speech."
