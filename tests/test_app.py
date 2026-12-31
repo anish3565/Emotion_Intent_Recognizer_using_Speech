@@ -1,5 +1,7 @@
 import os
 
+import httpx
+
 import app
 
 
@@ -16,3 +18,13 @@ def test_visitor_recordings_are_not_saved_by_a_flag_button():
 def test_example_clips_exist():
     assert app.EXAMPLES
     assert all(os.path.isfile(path) for path in app.EXAMPLES)
+
+
+def test_the_running_app_serves_the_project_logo():
+    _, url, _ = app.iface.launch(prevent_thread_lock=True, **app.LAUNCH_OPTIONS)
+    try:
+        served = httpx.get(url + "favicon.ico", timeout=30).content
+    finally:
+        app.iface.close()
+    with open(os.path.join(os.path.dirname(app.__file__), "assets", "logo.svg"), "rb") as f:
+        assert served == f.read()

@@ -9,6 +9,9 @@ from logger import log_prediction
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 EXAMPLES = sorted(glob.glob(os.path.join(APP_DIR, "examples", "*.wav")))
+# share=False: no public tunnel. The logo is served at /favicon.ico, where link
+# previews and dashboards look for it.
+LAUNCH_OPTIONS = {"share": False, "favicon_path": os.path.join(APP_DIR, "assets", "logo.svg")}
 
 
 def failure(message, lang=""):
@@ -82,4 +85,4 @@ iface = gr.Interface(
 )
 
 if __name__ == "__main__":
-    iface.launch(share=False)
+    iface.launch(**LAUNCH_OPTIONS)
