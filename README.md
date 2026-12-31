@@ -16,12 +16,24 @@ This project **transcribes**, **translates**, and **analyzes speech** for **emot
 
 ## 🚀 Features
 
-- 🔍 **Speech recognition and language detection**: OpenAI Whisper (`base`).
+- 🔍 **Speech recognition and language detection**: OpenAI Whisper (`small`).
 - 🌐 **Translation to English**: Whisper's own translate task, so no text is sent to a translation service.
 - 😀 **Emotion recognition**: [`anish0/wav2vec2-base-emotion-4class`](https://huggingface.co/anish0/wav2vec2-base-emotion-4class), a wav2vec2 model fine-tuned for this project that reads the audio itself. It shows a score for each of `Neutral`, `Happy`, `Angry` and `Sad`, and answers `Unsure` when the top two scores are less than 0.2 apart. For non-commercial use only.
 - 🧠 **Intent recognition**: zero-shot classification with `facebook/bart-large-mnli` on the English text. Labels: `question`, `command`, `greeting`, `complaint`, `feedback`, `help`.
 - 🔊 **Spoken response**: Coqui TTS (`tts_models/en/ljspeech/tacotron2-DDC`).
 - 📝 **Prediction logging**: appends each result to a CSV file.
+
+---
+
+## 🗣️ Speech recognition: `small` compared with `base`
+
+| Measured | `base` | `small` |
+|---|---|---|
+| Word error rate, 100 acted English clips (CREMA-D, RAVDESS) | 5.1% | 3.4% |
+| Median transcription time per English clip | 2.5 s | 8.9 s |
+| Word error rate, 40 read Hindi clips (FLEURS) | 105% | 59% |
+
+Lower is better. Times are from a laptop limited to 2 CPU threads, not from the hosted copy. The English clips are short, fixed sentences, so real speech will likely do worse. **Hindi is still poor**, and other languages have not been measured.
 
 ---
 
