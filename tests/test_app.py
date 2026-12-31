@@ -28,3 +28,7 @@ def test_the_running_app_serves_the_project_logo():
         app.iface.close()
     with open(os.path.join(os.path.dirname(app.__file__), "assets", "logo.svg"), "rb") as f:
         assert served == f.read()
+
+
+def test_title_is_short_enough_for_a_home_screen_and_claims_no_more_than_measured():
+    assert app.iface.title == "🎙️ Speech Emotion + Intent"

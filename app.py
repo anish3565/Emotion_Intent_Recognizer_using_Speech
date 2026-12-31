@@ -71,7 +71,7 @@ iface = gr.Interface(
         gr.Text(label="Predicted Intent"),
         gr.Audio(label="Response Audio")
     ],
-    title="🎙️ Real-Time Multilingual Speech Emotion + Intent Recognizer",
+    title="🎙️ Speech Emotion + Intent",
     description=(
         "Upload or record speech to detect emotion and intent. "
         "Supports multilingual input. Powered by Whisper, wav2vec2, BART and Coqui TTS. "
